@@ -1,11 +1,10 @@
-/// Live checks of `smtp.net` against real servers. Sends no mail: every run stops at MAIL FROM,
-/// which an unauthenticated client is refused.
 Package {
     name: "smtp.example"
     entry: "smtp.example.main"
-    caps: [.Clock, .Fs, .Net, .Random, .Stdio]
+    caps: [.Env, .Clock, .Fs, .Net, .Random, .Stdio]
     deps: [
         Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "tls.openssl", source: .Blood, allow_ffi: true, caps: [.Fs, .Random] }
         Dep { name: "smtp", caps: [] }
         Dep { name: "smtp.net", caps: [.Clock, .Fs, .Net, .Random] }
     ]

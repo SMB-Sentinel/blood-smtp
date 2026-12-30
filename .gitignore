@@ -1,3 +1,7 @@
+/send
+/bench/target/
+__pycache__/
+.env
 .blood/
 *.exe
 *.dll

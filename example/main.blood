@@ -1,33 +1,58 @@
-/// `blood run smtp.example.main`: connects to real servers and reports what each step did.
 namespace smtp.example
 
-priv fn envelope() -> smtp.Envelope {
-    smtp.Envelope { from: "probe@blood-smtp.test", to: ["probe@blood-smtp.test"], data: smtp.dot_stuff(std.bytes.of_str("Subject: probe\r\n\r\nprobe\r\n")) }
-}
-
-priv fn probe(label: str, host: str, port: u16, mode: smtp.TlsMode) needs { tls.Tls, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Stdio } {
-    let cfg = smtp.Config { helo_name: "blood-smtp.test", tls: mode }
-    let server = smtp.net.Server { host: host.clone(), port, timeout_ms: 20000 }
-    let r = try smtp.net.send(server, cfg, envelope())
-    match move r {
-        .Ok(rep) => std.sys.Stdio.eprintln("$label: delivered?! tls=${rep.tls}"),
-        .Err(e) => std.sys.Stdio.eprintln("$label: $e"),
+priv fn setting(key: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty(key) {
+        .Some(s) => s.clone(),
+        .None => fallback.clone(),
     }
 }
 
-pub fn main() {
-    provide { std.sys.Host, tls.Unaudited } {
-        probe("gmail 587 STARTTLS", "smtp.gmail.com", 587, .StartTls)
-        probe("gmail 465 implicit", "smtp.gmail.com", 465, .Implicit)
-        probe("gmail 587 plaintext", "smtp.gmail.com", 587, .Plaintext)
-        // Gmail by bare IP: TLS 1.3 works, but its certificate names hosts, not this address.
-        let ips = std.sys.Dns.resolve("smtp.gmail.com") ?? []
-        for ip in ips {
-            if !ip.contains(":") {
-                probe("gmail by IP $ip (cert must not match)", ip, 465, .Implicit)
-                break
+pub fn main() fails { smtp.Error, std.sys.IoError, std.os.Errno, std.Malformed, std.Overflow } {
+    provide { std.sys.Host, tls.openssl.Sys, tls.openssl.Live } {
+        let port = std.num.parse_u64(setting("SMTP_PORT", "587"))?
+        if port == 0 || port > 65535 { fail std.Overflow {} }
+        let server = smtp.net.Server {
+            host: setting("SMTP_HOST", "localhost"),
+            port: port.to_u16(),
+            ca_pem: std.sys.Env.var_non_empty("SMTP_CA_PEM"),
+        }
+        let mode = setting("SMTP_MODE", "starttls")
+        let cfg = smtp.Config {
+            helo_name: "sender.example",
+            tls: if mode == "implicit" { .Implicit } else { .StartTls },
+        }
+        if std.sys.Env.var_non_empty("SMTP_USER") is .Some(user) {
+            cfg.auth = .Some(smtp.Credentials { user: user.clone(), password: setting("SMTP_PASSWORD", "") })
+        }
+        let kind = setting("MAIL_KIND", "mixed")
+        let msg = smtp.Message {
+            from: smtp.Address.new(setting("MAIL_FROM", "sender@example.test")),
+            to: [smtp.Address.new(setting("MAIL_TO", "reader@example.test"))],
+            subject: "Hello from Blood",
+            date: std.sys.Clock.wall().ns.to_u64() / 1_000_000_000,
+            id: std.enc.hex_str(std.sys.Random.bytes(16)?),
+        }
+        if kind != "html" { msg.text = "Hello, café!\n.leading dot\n.\nEnd" }
+        if kind != "plain" { msg.html = "<p>Hello, <b>café</b>!</p>" }
+        if kind == "mixed" {
+            msg.attachments.push(smtp.Attachment { filename: "bytes.bin", data: [0, 1, 127, 128, 255] })
+            msg.attachments.push(smtp.Attachment { filename: "notes.txt", content_type: "text/plain", data: std.bytes.of_str("Notes") })
+        }
+        if std.sys.Env.var_non_empty("MAIL_FILE") is .Some(path) {
+            let data = std.sys.Fs.read_regular_bounded(path, 8_388_608)?
+            msg.attachments.push(smtp.Attachment {
+                filename: setting("MAIL_FILENAME", "upload.bin"),
+                data: std.bytes.Bytes.into_vec(move data),
+            })
+        }
+        let env = smtp.Envelope.from_message(msg)?
+        let report = match move try smtp.net.send(server, cfg, env) {
+            .Ok(r) => r,
+            .Err(e) => {
+                std.sys.Stdio.eprintln("$e")
+                fail e
             }
         }
-        probe("no such host", "no-such-host.invalid", 587, .StartTls)
+        std.sys.Stdio.eprintln("accepted=${report.accepted.len()} refused=${report.refused.len()} tls=${report.tls} auth=${report.authenticated}")
     }
 }

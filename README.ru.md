@@ -1,5 +1,7 @@
 # blood-smtp
 
+В этой ветке пример использует OpenSSL в Linux. Ниже описан исходный пример на Blood. Для запуска обновлённой версии см. [README.md](README.md).
+
 [English](README.md) · **Русский**
 
 Отправка почты из [Blood](https://github.com/anomalyco/blood). В проекте сборщик MIME-писем, SMTP-клиент и драйвер, который подключает клиент к серверу по TCP и TLS. Всё написано на чистом Blood, без FFI и без `unsafe`.

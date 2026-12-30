@@ -1,0 +1,6 @@
+query-v2 test scope=declarations
+smtp.tests.parsing arbitrary reply bytes never traps (depth 0, Direct) vm
+  pass cases=1000 corpus=19 edges=295 milestones=0
+smtp.tests.whatever a server sends, no trap and no password before TLS (depth 0, Direct) vm
+  pass cases=1000 corpus=20 edges=642 milestones=0
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0

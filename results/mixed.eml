@@ -1,0 +1,38 @@
+Date: Wed, 30 Dec 2026 05:06:03 +0000
+From: sender@example.test
+To: reader@example.test
+Subject: Hello from Blood
+Message-ID: <2577a0ab862dd8551ae07adeaf28f18d@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_mix_2577a0ab862dd8551ae07adeaf28f18d"
+
+--=_mix_2577a0ab862dd8551ae07adeaf28f18d
+Content-Type: multipart/alternative; boundary="=_alt_2577a0ab862dd8551ae07adeaf28f18d"
+
+--=_alt_2577a0ab862dd8551ae07adeaf28f18d
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Hello, caf=C3=A9!
+=2Eleading dot
+=2E
+End
+--=_alt_2577a0ab862dd8551ae07adeaf28f18d
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<p>Hello, <b>caf=C3=A9</b>!</p>
+--=_alt_2577a0ab862dd8551ae07adeaf28f18d--
+--=_mix_2577a0ab862dd8551ae07adeaf28f18d
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="bytes.bin"
+
+AAF/gP8=
+--=_mix_2577a0ab862dd8551ae07adeaf28f18d
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="notes.txt"
+
+Tm90ZXM=
+--=_mix_2577a0ab862dd8551ae07adeaf28f18d--

@@ -1,0 +1,38 @@
+blood 0.0.27 (#b574eb11, store vintage #b6a0044a)
+ok: check
+query-v2 test scope=workspace
+smtp.tests.parsing arbitrary reply bytes never traps (depth 0, Direct) vm
+  pass cases=8
+smtp.tests.whatever a server sends, no trap and no password before TLS (depth 0, Direct) vm
+  pass cases=8
+ok listed=0 picked=28 executed=28 passed=28 failed=0 skipped=0 refused=0
+query-v2 test scope=workspace release=true
+smtp.tests.parsing arbitrary reply bytes never traps (depth 0, Direct) release
+  pass cases=8
+smtp.tests.whatever a server sends, no trap and no password before TLS (depth 0, Direct) release
+  pass cases=8
+ok listed=0 picked=28 executed=28 passed=28 failed=0 skipped=0 refused=0
+query-v2 test scope=declarations
+smtp.tests.parsing arbitrary reply bytes never traps (depth 0, Direct) vm
+  pass cases=1000 corpus=19 edges=295 milestones=0
+smtp.tests.whatever a server sends, no trap and no password before TLS (depth 0, Direct) vm
+  pass cases=1000 corpus=20 edges=642 milestones=0
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0
+ok: built smtp.example.main -> send
+    Finished `release` profile [optimized] target(s) in 0.07s
+PASS starttls plain 15.000958 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', 'QUIT']
+PASS implicit html 25.617604 ['TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', 'QUIT']
+PASS starttls mixed 22.823514 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', 'QUIT']
+PASS large plain 41.524912 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', 'QUIT']
+PASS lost-quit plain 22.178399 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', 'QUIT']
+PASS downgrade 8.985753 ['EHLO']
+PASS wrong-name 19.532723 ['EHLO', 'STARTTLS']
+PASS untrusted 13.963016 ['EHLO', 'STARTTLS']
+PASS system 39.394797 ['EHLO', 'STARTTLS']
+PASS bad-auth 16.021957 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH']
+PASS reject 11.757383 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT']
+PASS unavailable 17.19 ['EHLO', 'STARTTLS', 'TLSv1.3', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA']
+plain Blood median ms 19.262 p95 33.556 samples [23.325, 19.516, 19.717, 18.269, 19.008, 17.428, 33.556, 21.524, 14.656, 17.717, 13.833, 14.756, 17.555, 20.326, 19.89, 23.63, 21.241, 17.236, 20.361, 26.825, 13.248, 14.396, 27.758, 23.31, 15.119, 18.331, 13.102, 14.261, 19.59, 91.782]
+plain lettre median ms 47.642 p95 82.902 samples [37.922, 56.113, 122.724, 44.45, 41.772, 39.713, 58.897, 35.022, 47.453, 36.254, 30.56, 53.287, 48.224, 41.931, 46.182, 68.012, 66.892, 82.902, 58.274, 51.277, 41.739, 55.757, 29.228, 35.454, 45.346, 49.909, 47.831, 52.27, 76.269, 43.624]
+mixed Blood median ms 20.756 p95 31.218 samples [12.18, 18.4, 27.092, 12.539, 17.401, 13.466, 19.26, 15.799, 20.986, 26.061, 24.837, 23.004, 27.588, 25.017, 18.488, 17.132, 21.426, 22.257, 31.218, 20.526, 27.631, 24.325, 19.012, 18.309, 20.086, 42.925, 29.391, 19.357, 15.291, 21.764]
+mixed lettre median ms 46.939 p95 89.673 samples [69.945, 45.443, 41.249, 35.549, 44.9, 46.746, 32.236, 39.309, 36.66, 78.243, 89.673, 54.085, 57.627, 59.247, 46.918, 46.601, 40.957, 44.015, 48.009, 69.775, 150.875, 46.79, 47.481, 47.463, 50.064, 60.23, 62.901, 44.108, 43.553, 46.96]

@@ -1,0 +1,6 @@
+query-v2 test scope=workspace
+smtp.tests.parsing arbitrary reply bytes never traps (depth 0, Direct) vm
+  pass cases=8
+smtp.tests.whatever a server sends, no trap and no password before TLS (depth 0, Direct) vm
+  pass cases=8
+ok listed=0 picked=28 executed=28 passed=28 failed=0 skipped=0 refused=0
