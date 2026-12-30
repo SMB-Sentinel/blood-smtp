@@ -167,6 +167,23 @@ pub fn Client.awaiting_tls(c: Client) -> bool {
     c.state == .TlsPending
 }
 
+/// After the final 250 the server owns the message. Losing the QUIT reply
+/// must not prompt a retry and deliver a duplicate.
+pub fn Client.queued_report(c: Client) -> Option<Report> {
+    if c.state == .Quit || c.state == .Done { return .Some(c.report()) }
+    .None
+}
+
+priv fn Client.report(c: Client) -> Report {
+    Report {
+        accepted: c.accepted.clone(),
+        refused: c.refused.clone(),
+        queued: c.queued.clone(),
+        tls: c.tls,
+        authenticated: c.authenticated,
+    }
+}
+
 /// What to do next. Call it again after doing it.
 pub fn Client.next(mut c: Client) -> Action fails { smtp.Error } {
     loop {
@@ -176,13 +193,7 @@ pub fn Client.next(mut c: Client) -> Action fails { smtp.Error } {
         }
         if c.state == .Done {
             break Action.Done {
-                report: Report {
-                    accepted: c.accepted.clone(),
-                    refused: c.refused.clone(),
-                    queued: c.queued.clone(),
-                    tls: c.tls,
-                    authenticated: c.authenticated,
-                },
+                report: c.report(),
             }
         }
         if c.state == .TlsPending { fail smtp.Error { kind: .Misuse, stage: .StartTls, detail: "call tls_started after the handshake" } }

@@ -5,6 +5,7 @@ Package {
     entry: "smtp.example.main"
     caps: [.Clock, .Fs, .Net, .Random, .Stdio]
     deps: [
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
         Dep { name: "smtp", caps: [] }
         Dep { name: "smtp.net", caps: [.Clock, .Fs, .Net, .Random] }
     ]

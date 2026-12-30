@@ -5,8 +5,8 @@ priv fn envelope() -> smtp.Envelope {
     smtp.Envelope { from: "probe@blood-smtp.test", to: ["probe@blood-smtp.test"], data: smtp.dot_stuff(std.bytes.of_str("Subject: probe\r\n\r\nprobe\r\n")) }
 }
 
-priv fn probe(label: str, host: str, port: u16, tls: smtp.TlsMode) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Stdio } {
-    let cfg = smtp.Config { helo_name: "blood-smtp.test", tls }
+priv fn probe(label: str, host: str, port: u16, mode: smtp.TlsMode) needs { tls.Tls, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Stdio } {
+    let cfg = smtp.Config { helo_name: "blood-smtp.test", tls: mode }
     let server = smtp.net.Server { host: host.clone(), port, timeout_ms: 20000 }
     let r = try smtp.net.send(server, cfg, envelope())
     match move r {
@@ -16,7 +16,7 @@ priv fn probe(label: str, host: str, port: u16, tls: smtp.TlsMode) needs { std.s
 }
 
 pub fn main() {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, tls.Unaudited } {
         probe("gmail 587 STARTTLS", "smtp.gmail.com", 587, .StartTls)
         probe("gmail 465 implicit", "smtp.gmail.com", 465, .Implicit)
         probe("gmail 587 plaintext", "smtp.gmail.com", 587, .Plaintext)

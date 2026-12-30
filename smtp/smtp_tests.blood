@@ -26,7 +26,7 @@ priv fn talk(cfg: smtp.Config, env: smtp.Envelope, server: [str]) -> Run {
             .Ok(action) => match move action {
                 smtp.Action.Send { bytes } => sent.push(std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move bytes))),
                 smtp.Action.Receive => {
-                    if i >= server.len() { break Run { sent, err: .None, report: .None } }
+                    if i >= server.len() { break Run { sent, err: .None, report: c.queued_report() } }
                     c.receive(std.bytes.of_str(server[i]))
                     i = i + 1
                 }
@@ -479,4 +479,19 @@ test "parsing arbitrary reply bytes never traps" (seed: u64, mut t: std.Tape) {
         .Err(_) => true,
     }
     assert sane
+}
+
+test "a missing QUIT reply preserves acceptance only after the final 250" {
+    let replies: Vec<str> = [GREET, "250 ok\r\n", "250 ok\r\n", "250 ok\r\n", "354 go\r\n"]
+    let before = talk(cfg(.Plaintext, false), env(["b@y.test"]), replies)
+    assert before.report.is_none()
+    replies.push("250 queued\r\n")
+    let after = talk(cfg(.Plaintext, false), env(["b@y.test"]), replies)
+    assert after.sent.ends_with("QUIT\r\n")
+    let .Some(rep) = after.report else {
+        assert false
+        return
+    }
+    assert rep.queued == "queued"
+    assert rep.accepted == ["b@y.test"]
 }

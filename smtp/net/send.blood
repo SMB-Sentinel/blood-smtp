@@ -5,6 +5,8 @@ namespace smtp.net
 pub struct Server {
     /// Host name or IPv4 address. The TLS certificate must be valid for this name.
     pub host: str
+    /// Optional PEM trust bundle replacing system roots (for private CAs).
+    pub ca_pem: Option<str> = Option<str>.None
     /// 587 for STARTTLS submission, 465 for implicit TLS, 25 for relay.
     pub port: u16 = 587
     /// One deadline for the whole delivery: DNS, connect, TLS and the conversation.
@@ -17,7 +19,7 @@ priv const READ_CHUNK: u64 = 16384
 /// Sends `env` through `server` as `cfg` says, and returns the server's report. Fails with the
 /// client's own errors (refusals, no STARTTLS, bad credentials) or with `Network`, `Timeout` or
 /// `TlsFailed` at `Stage.Connect`. The connection is always closed.
-pub fn send(server: Server, cfg: smtp.Config, env: smtp.Envelope) -> smtp.Report needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { smtp.Error } {
+pub fn send(server: Server, cfg: smtp.Config, env: smtp.Envelope) -> smtp.Report needs { tls.Tls, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { smtp.Error } {
     let c = smtp.Client.new(cfg, env)?
     let deadline = deadline_after(server.timeout_ms)
     let fd = dial(server.host, server.port, deadline)?
@@ -31,7 +33,7 @@ pub fn send(server: Server, cfg: smtp.Config, env: smtp.Envelope) -> smtp.Report
     }
     let events: Vec<std.sys.PollEvent> = []
     if cfg.tls == .Implicit {
-        let t = handshake(move fd, server.host, move poll, deadline)?
+        let t = handshake(move fd, server.host, server.ca_pem, move poll, deadline)?
         return run_tls(move t, mut c, deadline)?
     }
     let plain = try plain_phase(fd, mut poll, mut events, mut c, deadline)
@@ -39,6 +41,7 @@ pub fn send(server: Server, cfg: smtp.Config, env: smtp.Envelope) -> smtp.Report
         .Err(e) => {
             std.sys.Net.close_quiet(move fd)
             close_poller(mut poll)
+            if c.queued_report() is .Some(r) { return r.clone() }
             fail e
         }
         .Ok(.Some(report)) => {
@@ -47,7 +50,7 @@ pub fn send(server: Server, cfg: smtp.Config, env: smtp.Envelope) -> smtp.Report
             report
         }
         .Ok(.None) => {
-            let t = handshake(move fd, server.host, move poll, deadline)?
+            let t = handshake(move fd, server.host, server.ca_pem, move poll, deadline)?
             run_tls(move t, mut c, deadline)?
         }
     }
@@ -160,7 +163,7 @@ priv struct TlsConn {
 
 /// Runs the TLS 1.3 client handshake on `fd`, verifying the certificate chain against the
 /// system roots and the name `host`. Consumes `fd` and `poll`: on failure both are closed.
-priv fn handshake(move fd: std.os.Fd, host: str, move poll: std.sys.Poller, deadline: u64) -> TlsConn needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { smtp.Error } {
+priv fn handshake(move fd: std.os.Fd, host: str, ca_pem: Option<str>, move poll: std.sys.Poller, deadline: u64) -> TlsConn needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { smtp.Error } {
     errdefer close_poller(mut poll)
     let nb = try std.sys.Net.set_nonblocking(fd, true)
     if nb is .Err(e) {
@@ -175,12 +178,15 @@ priv fn handshake(move fd: std.os.Fd, host: str, move poll: std.sys.Poller, dead
             fail net_err(.TlsFailed, "host is not a valid TLS server name")
         }
     }
-    let roots_res = try tls.TrustStore.system()
+    let roots_res = match ca_pem {
+        .Some(pem) => try tls.TrustStore.from_pem(std.bytes.of_str(pem)),
+        .None => try tls.TrustStore.system(),
+    }
     let roots = match move roots_res {
         .Ok(r) => r,
         .Err(e) => {
             std.sys.Net.close_quiet(move fd)
-            fail net_err(.TlsFailed, "system trust roots: ${e}")
+            fail net_err(.TlsFailed, "trust roots: ${e}")
         }
     }
     let rand_res = try std.sys.Random.bytes(32)
@@ -195,8 +201,12 @@ priv fn handshake(move fd: std.os.Fd, host: str, move poll: std.sys.Poller, dead
     let _ = std.slice.copy_bytes(mut seed, raw.view_of())
     raw.zeroize()
     let cfg = tls.ClientConfig { server_name, roots }
-    let first = tls.io.Handshake.client_manual(move cfg, move fd, seed, std.sys.Clock.wall())
+    let started = try tls.io.Handshake.client_manual(move cfg, move fd, seed, std.sys.Clock.wall())
     std.mem.volatile_zero(mut seed)
+    let first = match move started {
+        .Ok(h) => h,
+        .Err(e) => fail tls_fail(e),
+    }
     let events: Vec<std.sys.PollEvent> = []
     loop (hs: tls.io.Handshake = first) {
         if std.sys.Clock.now() >= deadline {
@@ -225,7 +235,7 @@ priv fn handshake(move fd: std.os.Fd, host: str, move poll: std.sys.Poller, dead
 }
 
 /// Runs the rest of the conversation over TLS, then closes the connection either way.
-priv fn run_tls(move t: TlsConn, mut c: smtp.Client, deadline: u64) -> smtp.Report needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
+priv fn run_tls(move t: TlsConn, mut c: smtp.Client, deadline: u64) -> smtp.Report needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
     // After STARTTLS the client sends EHLO again; with implicit TLS it has not started yet.
     if c.awaiting_tls() {
         let started = try c.tls_started()
@@ -242,12 +252,13 @@ priv fn run_tls(move t: TlsConn, mut c: smtp.Client, deadline: u64) -> smtp.Repo
         }
         .Err(e) => {
             tls_close(move t, true)
+            if c.queued_report() is .Some(r) { return r.clone() }
             fail e
         }
     }
 }
 
-priv fn tls_loop(mut t: TlsConn, mut c: smtp.Client, deadline: u64) -> smtp.Report needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
+priv fn tls_loop(mut t: TlsConn, mut c: smtp.Client, deadline: u64) -> smtp.Report needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
     let buf = std.bytes.Bytes.with_capacity(READ_CHUNK)
     loop {
         match move c.next()? {
@@ -267,7 +278,7 @@ priv fn tls_fail(e: tls.Error) -> smtp.Error {
     net_err(.TlsFailed, std.text.show(e))
 }
 
-priv fn tls_write_all(mut t: TlsConn, data: [u8], deadline: u64) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
+priv fn tls_write_all(mut t: TlsConn, data: [u8], deadline: u64) needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
     let at = 0u64
     loop {
         if at >= data.len() && !t.stream.wants_write() { break }
@@ -297,7 +308,7 @@ priv fn tls_write_all(mut t: TlsConn, data: [u8], deadline: u64) needs { std.sys
     }
 }
 
-priv fn tls_read(mut t: TlsConn, mut buf: std.bytes.Bytes, deadline: u64) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
+priv fn tls_read(mut t: TlsConn, mut buf: std.bytes.Bytes, deadline: u64) needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { smtp.Error } {
     loop {
         let cur = move t.stream
         let (next, flow) = cur.read(mut buf)
@@ -314,7 +325,7 @@ priv fn tls_read(mut t: TlsConn, mut buf: std.bytes.Bytes, deadline: u64) needs 
     }
 }
 
-priv fn tls_close(move t: TlsConn, failed: bool) needs { std.sys.Net, std.sys.Poll } {
+priv fn tls_close(move t: TlsConn, failed: bool) needs { tls.Tls, std.sys.Net, std.sys.Poll } {
     let TlsConn { stream, poll, events: _ } = move t
     close_poller(mut poll)
     if failed {

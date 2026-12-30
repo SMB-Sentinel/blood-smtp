@@ -15,12 +15,16 @@
 
 Добавьте оба пакета в `package.blood`. `smtp.net` использует пакеты Blood `tls` и `tls.io`. Им нужно явно выдать права, так же как при подключении `http` из Blood:
 
+> В Blood 0.0.27 нужно явно выбрать реализацию TLS. В примере используется непроверенная реализация на Blood. Вместо COMMIT_SHA укажите полный хеш коммита (git rev-parse HEAD). В теге v0.1.0 этого исправления нет.
+
 ```blood
 Package {
     name: "app"
+    caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio]
     deps: [
-        Dep { name: "smtp", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", tag: "v0.1.0", path: "smtp" } }
-        Dep { name: "smtp.net", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", tag: "v0.1.0", path: "smtp/net" }, caps: [.Clock, .Fs, .Net, .Random] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "smtp", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", rev: "COMMIT_SHA", path: "smtp" } }
+        Dep { name: "smtp.net", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", rev: "COMMIT_SHA", path: "smtp/net" }, caps: [.Clock, .Fs, .Net, .Random] }
     ]
     grants: [
         Grant { via: ["smtp.net", "tls"], caps: [.Fs] }
@@ -37,7 +41,7 @@ Package {
 namespace app
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, tls.Unaudited } {
         let m = smtp.Message {
             from: smtp.Address.named("Shop", "shop@example.com"),
             to: [smtp.Address.named("Анна", "ann@example.org")],
@@ -45,7 +49,7 @@ pub fn main() -> u8 {
             text: "Спасибо за заказ!",
             html: "<p>Спасибо за заказ!</p>",
             attachments: [smtp.Attachment { filename: "чек.txt", content_type: "text/plain", data: std.bytes.of_str("42") }],
-            date: (std.time.wall_ns() / 1_000_000_000).to_u64(),
+            date: std.sys.Clock.wall().ns.to_u64() / 1_000_000_000,
             id: "order-42",                  // [A-Za-z0-9._-], у каждого письма свой
         }
         let cfg = smtp.Config {
@@ -123,7 +127,7 @@ PIPELINING, SMTPUTF8 (адреса не на латинице), DSN, AUTH XOAUTH
 ## Разработка
 
 ```sh
-blood test --engine vm                                        # 28 тестов
+blood test --engine vm                                        # 29 тестов
 blood test --engine vm -k 'whatever a server' --fuzz 30s      # фаззинг: пароль не уходит до TLS
 blood run smtp.example.main                                   # живые проверки, см. ниже
 ```

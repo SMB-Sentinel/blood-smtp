@@ -15,12 +15,16 @@ Sending e-mail from [Blood](https://github.com/anomalyco/blood): a MIME message 
 
 Add both packages to `package.blood`. `smtp.net` uses Blood's `tls` and `tls.io`, which need their access granted the same way Blood's `http` does:
 
+> Blood 0.0.27 requires an explicit TLS provider. The example uses the unaudited pure Blood backend. Replace COMMIT_SHA with the full commit hash of this checkout (git rev-parse HEAD). The v0.1.0 tag predates this fix.
+
 ```blood
 Package {
     name: "app"
+    caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio]
     deps: [
-        Dep { name: "smtp", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", tag: "v0.1.0", path: "smtp" } }
-        Dep { name: "smtp.net", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", tag: "v0.1.0", path: "smtp/net" }, caps: [.Clock, .Fs, .Net, .Random] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "smtp", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", rev: "COMMIT_SHA", path: "smtp" } }
+        Dep { name: "smtp.net", source: .Git { url: "https://github.com/Miskoto/blood-smtp.git", rev: "COMMIT_SHA", path: "smtp/net" }, caps: [.Clock, .Fs, .Net, .Random] }
     ]
     grants: [
         Grant { via: ["smtp.net", "tls"], caps: [.Fs] }
@@ -37,7 +41,7 @@ Then run `blood pkg lock`. The lock file pins the exact commit.
 namespace app
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, tls.Unaudited } {
         let m = smtp.Message {
             from: smtp.Address.named("Shop", "shop@example.com"),
             to: [smtp.Address.named("Анна", "ann@example.org")],
@@ -45,7 +49,7 @@ pub fn main() -> u8 {
             text: "Спасибо за заказ!",
             html: "<p>Спасибо за заказ!</p>",
             attachments: [smtp.Attachment { filename: "чек.txt", content_type: "text/plain", data: std.bytes.of_str("42") }],
-            date: (std.time.wall_ns() / 1_000_000_000).to_u64(),
+            date: std.sys.Clock.wall().ns.to_u64() / 1_000_000_000,
             id: "order-42",                  // [A-Za-z0-9._-], unique per message
         }
         let cfg = smtp.Config {
@@ -123,7 +127,7 @@ PIPELINING, SMTPUTF8 (non-ASCII addresses), DSN, AUTH XOAUTH2, IPv6, connection 
 ## Development
 
 ```sh
-blood test --engine vm                                        # 28 tests
+blood test --engine vm                                        # 29 tests
 blood test --engine vm -k 'whatever a server' --fuzz 30s      # fuzz: no password before TLS
 blood run smtp.example.main                                   # live probes, below
 ```
