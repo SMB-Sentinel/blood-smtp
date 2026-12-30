@@ -2,6 +2,10 @@
 
 Send a plain text message, HTML, or both with binary attachments. The SMTP conversation and MIME encoder are Blood. The runnable Linux example selects Blood's OpenSSL 3 TLS backend. No mail service account is needed for the tests.
 
+**[Watch the 6-minute walkthrough on YouTube](https://youtu.be/_BggrgK0d7Y)** · [Live SMTP demo](https://youtu.be/_BggrgK0d7Y?t=153) · [Benchmark results](https://youtu.be/_BggrgK0d7Y?t=307)
+
+See what happens when the server accepts an email and disconnects before replying to `QUIT`, and why retrying can send a duplicate.
+
 This is a repair of [Miskoto/blood-smtp at 2429d7e](https://github.com/Miskoto/blood-smtp/tree/2429d7edb4dd4297fc7432cc19d748004931c6c6), under its included MIT license. I chose it for its existing protocol tests, support for both TLS modes and separation of message construction from socket I/O. The earlier lock targeted 0.0.25. The changes here update the TLS wiring, handle handshake startup failures, support private CAs, preserve acceptance after a lost QUIT reply and replace the external probes with a runnable sender and local verification.
 
 ## Run from a fresh checkout
